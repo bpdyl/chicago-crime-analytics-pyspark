@@ -1,0 +1,12 @@
+Stats_Assignment.pdf
+references.bib
+prompt.md
+Bibek_Paudyal_250288_coco.tex
+Bibek_Paudyal_250288_cursor.tex
+Chicago_Crime_Analytics_Copy.twb
+Chicago_Crime_Analytics_Rich.coco-backup_20260615_064033.twb
+crime_dataset/*
+__pycache__/
+*.pyc
+.venv/
+*.log

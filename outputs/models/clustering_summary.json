@@ -1,0 +1,53 @@
+{
+  "optimal_k": 5,
+  "features": [
+    "Latitude",
+    "Longitude",
+    "Hour",
+    "SeverityTierIndex"
+  ],
+  "silhouette_score": 0.4106,
+  "wssse": 13350804.43,
+  "clusters": [
+    {
+      "cluster_id": 0,
+      "size": 1851766,
+      "avg_latitude": 41.762344,
+      "avg_longitude": -87.625258,
+      "avg_hour": 15.23,
+      "arrest_rate": 35.12
+    },
+    {
+      "cluster_id": 1,
+      "size": 1608533,
+      "avg_latitude": 41.906523,
+      "avg_longitude": -87.697301,
+      "avg_hour": 14.77,
+      "arrest_rate": 12.34
+    },
+    {
+      "cluster_id": 2,
+      "size": 1794578,
+      "avg_latitude": 41.906858,
+      "avg_longitude": -87.717626,
+      "avg_hour": 16.55,
+      "arrest_rate": 40.23
+    },
+    {
+      "cluster_id": 3,
+      "size": 1206729,
+      "avg_latitude": 41.759303,
+      "avg_longitude": -87.626454,
+      "avg_hour": 13.1,
+      "arrest_rate": 11.51
+    },
+    {
+      "cluster_id": 4,
+      "size": 1236092,
+      "avg_latitude": 41.865581,
+      "avg_longitude": -87.683783,
+      "avg_hour": 3.05,
+      "arrest_rate": 24.71
+    }
+  ]
+}

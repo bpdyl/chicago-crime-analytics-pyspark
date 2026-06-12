@@ -1,0 +1,63 @@
+{
+  "models": {
+    "Logistic Regression": {
+      "train": {
+        "AUC-ROC": 0.7108,
+        "Accuracy": 0.6454,
+        "Precision": 0.745,
+        "Recall": 0.6454,
+        "F1-Score": 0.6668
+      },
+      "test": {
+        "AUC-ROC": 0.7107,
+        "Accuracy": 0.6453,
+        "Precision": 0.7448,
+        "Recall": 0.6453,
+        "F1-Score": 0.6667
+      }
+    },
+    "Random Forest": {
+      "train": {
+        "AUC-ROC": 0.8491,
+        "Accuracy": 0.8479,
+        "Precision": 0.8422,
+        "Recall": 0.8479,
+        "F1-Score": 0.8424
+      },
+      "test": {
+        "AUC-ROC": 0.8481,
+        "Accuracy": 0.8475,
+        "Precision": 0.8418,
+        "Recall": 0.8475,
+        "F1-Score": 0.842
+      }
+    },
+    "Random Forest (Geo-Temporal Only)": {
+      "train": {
+        "AUC-ROC": 0.6585,
+        "Accuracy": 0.6231,
+        "Precision": 0.6966,
+        "Recall": 0.6231,
+        "F1-Score": 0.6445
+      },
+      "test": {
+        "AUC-ROC": 0.6563,
+        "Accuracy": 0.6224,
+        "Precision": 0.6959,
+        "Recall": 0.6224,
+        "F1-Score": 0.6438
+      }
+    }
+  },
+  "leakage_analysis": {
+    "full_model_test_auc": 0.8481,
+    "geo_temporal_test_auc": 0.6563,
+    "auc_attributable_to_crime_type": 0.1918,
+    "note": "Crime-type features (PrimaryType/Severity) partly encode per-offence base arrest rates; the AUC gap measures that leakage."
+  },
+  "split": {
+    "method": "stratified",
+    "train_frac": 0.7,
+    "seed": 42
+  }
+}

@@ -1,0 +1,4 @@
+Model,AUC-ROC,Accuracy,Precision,Recall,F1-Score
+Logistic Regression,0.7107,0.6453,0.7448,0.6453,0.6667
+Random Forest,0.8481,0.8475,0.8418,0.8475,0.842
+Random Forest (Geo-Temporal Only),0.6563,0.6224,0.6959,0.6224,0.6438

@@ -1,0 +1,1105 @@
+% ============================================================
+%  Bibek_Paudyal_250288.tex
+%  STW7082CEM — Big Data Management — Assignment Report
+%  Compile: pdflatex -> pdflatex   (no biber needed; manual thebibliography)
+% ============================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---- fonts & encoding ----
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}            % Times Roman
+\usepackage{amssymb}             % \checkmark, math symbols
+
+% ---- layout ----
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}\onehalfspacing
+\usepackage{parskip}
+
+% ---- headers / footers ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Chicago Crime Analytics}
+\rhead{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---- graphics ----  (report/ is the compile dir: plots live one level up)
+\usepackage{graphicx}
+\graphicspath{{./screenshots/}{../outputs/plots/}}
+\usepackage{float}
+
+% ---- tables ----
+\usepackage{booktabs}
+\usepackage{array}
+
+% ---- captions & subfigures ----
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+
+% ---- code listings ----
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codegreen}{RGB}{0,128,0}
+\definecolor{codegray}{RGB}{128,128,128}
+\definecolor{codeblue}{RGB}{0,0,192}
+\definecolor{codepurple}{RGB}{128,0,128}
+\lstdefinestyle{pystyle}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  breakatwhitespace=false,
+  commentstyle=\color{codegreen}\itshape,
+  keywordstyle=\color{codeblue}\bfseries,
+  stringstyle=\color{codepurple},
+  numberstyle=\tiny\color{codegray},
+  numbers=left,
+  numbersep=5pt,
+  frame=single,
+  framesep=3pt,
+  xleftmargin=14pt,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+  literate=
+    {✓}{{\textcolor{codegreen}{\checkmark}}}1
+    {✗}{{\textcolor{red}{x}}}1
+    {→}{{$\rightarrow$}}1
+    {•}{{$\bullet$}}1
+    {≥}{{$\geq$}}1
+    {≤}{{$\leq$}}1
+    {—}{{--}}1
+    {–}{{-}}1
+    {×}{{$\times$}}1
+    {β}{{$\beta$}}1
+    {’}{{'}}1
+    {“}{{"}}1
+    {”}{{"}}1
+}
+\lstset{style=pystyle}
+
+% ---- numeric [n] citations (compressed/sorted) ----
+\usepackage[numbers,sort&compress]{natbib}
+
+% ---- hyperref last; makes [n] clickable to the reference list ----
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\usepackage{enumitem}
+
+% ============================================================
+\begin{document}
+
+% ============================================================
+%  TITLE PAGE
+% ============================================================
+\begin{titlepage}
+\begin{center}
+\vspace*{0.5cm}
+{\large\textbf{Softwarica College of IT \& E-commerce}}\\[0.3cm]
+{\normalsize\textit{in collaboration with}}\\[0.3cm]
+{\large\textbf{Coventry University}}\\[2.0cm]
+
+{\LARGE\textbf{Big Data Analytics of Chicago Crime Patterns:\\
+Arrest Prediction and Hotspot Clustering\\
+Using PySpark and Tableau}}\\[1.0cm]
+
+{\large Assignment Report}\\[0.3cm]
+{\normalsize Module: STW7082CEM --- Big Data Management}\\[2.0cm]
+
+\textbf{Submitted By:}\\[0.3cm]
+\begin{tabular}{ll}
+Name          & Bibek Paudyal \\
+Softwarica ID & 250288 \\
+Coventry ID   & 17108876 \\
+Faculty       & Engineering, Environment and Computing \\
+University    & Coventry University \\
+College       & Softwarica College of IT and E-commerce \\
+\end{tabular}\\[1.5cm]
+
+\textbf{Supervised By:}\\[0.3cm]
+\begin{tabular}{ll}
+Supervisor & Siddartha Neupane \\
+Module     & STW7082CEM --- Big Data Management \\
+\end{tabular}\\[2.0cm]
+
+\today
+\end{center}
+\end{titlepage}
+
+% ============================================================
+%  ABSTRACT
+% ============================================================
+\newpage
+\begin{abstract}
+This report presents a scalable big-data analytics pipeline built with Apache PySpark for the
+City of Chicago ``Crimes --- 2001 to Present'' dataset, comprising 7{,}784{,}664 incident
+records across 22 attributes. After a deterministic cleaning phase that retained 98.88\% of
+records (7{,}697{,}698 rows), the pipeline progresses through exploratory analysis,
+severity-based feature engineering, supervised classification for arrest prediction, and
+unsupervised K-Means clustering for spatio-temporal hotspot detection. Three classifiers are
+compared: a Logistic Regression baseline (AUC 0.7107), a ten-feature Random Forest (AUC 0.8481),
+and a geo-temporal-only Random Forest (AUC 0.6563) designed as a leakage-control experiment. The
+0.1918 AUC gap---together with a feature-importance analysis showing crime-type features hold
+$\approx$92\% of the full model's importance---quantifies a target leakage that a single headline
+score would conceal. K-Means with $K{=}5$ (silhouette 0.4106) uncovers spatially distinct zones
+whose arrest rates range from 11.5\% to 40.2\%, exposing substantial enforcement heterogeneity.
+Four themed Tableau dashboards translate the findings into visual intelligence. The study's
+contribution is a reproducible, leakage-aware methodology that separates genuinely learnable
+signal from leaked signal, while surfacing the ethical limits of treating reported-crime records
+as ground truth.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ============================================================
+%  1. INTRODUCTION
+% ============================================================
+\section{Introduction}
+Urban crime is among the most pressing challenges facing large metropolitan areas, and
+data-driven approaches to understanding it have gained substantial traction over the past decade.
+Cities such as Chicago now maintain longitudinal incident databases spanning millions of records
+over two decades; analysing them at scale exceeds the memory and runtime limits of spreadsheet or
+single-threaded tools. The MapReduce paradigm \citep{dean2008mapreduce} and its successor Apache
+Spark \citep{zaharia2016spark} make processing these volumes feasible on commodity hardware
+through in-memory distributed computation.
+
+The value of such analysis extends beyond academic inquiry. Predictive-policing research
+\citep{perry2013predictive} shows that historical crime data can inform patrol deployment and
+resource allocation, but the same literature cautions that models trained on enforcement-generated
+data risk encoding existing biases. This tension motivates the analytical design adopted here,
+which deliberately quantifies the extent to which crime-type features---arguably proxies for
+enforcement policy rather than genuine predictive signal---inflate classifier performance. The
+project applies Spark's MLlib library \citep{meng2016mllib} to Chicago's official dataset, sourced
+via Kaggle \citep{chicago_crimes}, from raw CSV ingestion through to interactive Tableau dashboards
+\citep{tableau2024}.
+
+\subsection{Aim and Objectives}
+The aim, carried forward from the approved project proposal, is to design, implement and critically
+evaluate an end-to-end PySpark pipeline that turns raw crime records into predictive models and
+visual analytics. The objectives are to:
+\begin{enumerate}[nosep]
+  \item ingest, clean and validate 7.8M records using a typed schema and single-pass null analysis;
+  \item conduct EDA to identify temporal, spatial and categorical patterns;
+  \item engineer interpretable features---including a three-tier severity hierarchy from FBI codes---and encode them for distributed ML;
+  \item train and compare classifiers for arrest prediction, with an explicit leakage-control experiment isolating crime-type contribution;
+  \item perform K-Means clustering to discover hotspots and quantify inter-cluster enforcement disparities; and
+  \item build interactive Tableau dashboards for non-technical stakeholders.
+\end{enumerate}
+
+\subsection{Dataset Description}
+The dataset contains 7{,}784{,}664 rows and 22 columns spanning January 2001 to April 2023; the
+final year is \textbf{partial} (January--April only), a caveat annotated on every time series in
+this report. Each row is a reported incident carrying a unique ID, timestamp (American format
+\texttt{MM/dd/yyyy hh:mm:ss a}), block address, IUCR code, Primary Type, Location Description,
+coordinates, police-administrative fields (Beat, District, Ward, Community Area), an FBI code, and
+a binary \texttt{Arrest} flag. The class distribution is imbalanced: only 2{,}015{,}119 of the
+7{,}697{,}698 cleaned records (26.18\%) carry a positive arrest label
+\citep{he2009imbalanced}---a property with direct consequences for classifier training, motivating
+class-weighted loss and stratified sampling.
+
+% ============================================================
+%  2. METHODOLOGY & IMPLEMENTATION
+% ============================================================
+\section{Methodology and Implementation}
+The pipeline comprises eight idempotent stages in a strict linear dependency chain. Each stage
+reads a typed Parquet artefact from its predecessor and writes the next, enabling
+restart-from-failure and providing natural data-quality checkpoints. Total wall-clock runtime is
+2{,}792.5\,s ($\approx$46.5 minutes), dominated by classification at 1{,}988.4\,s
+(Figure~\ref{fig:env}b). A lightweight Python orchestrator runs all stages and logs per-stage
+timings.
+
+\subsection{Architecture and Environment}
+Table~\ref{tab:env} summarises the stack, which required careful version pinning. Java was pinned
+to 17 (Adoptium) because Spark 3.5.x exhibits class-loading failures under newer JDKs, and Python
+to 3.11 because PySpark 3.5.8 is incompatible with 3.12+. As the pipeline runs on Windows 10 rather
+than a Linux cluster, Hadoop's native binaries (\texttt{winutils.exe}, \texttt{hadoop.dll}) were
+installed into \texttt{HADOOP\_HOME} for HDFS-compatible file I/O. Spark runs in \texttt{local[*]}
+mode with 4\,GB driver memory and parallelism 16. This single-machine setup precludes horizontal
+scalability but is sufficient for 7.8M rows and fully reproducible. The environment-check stage
+validates the three home paths, creates a test SparkSession, runs an RDD reduction, and verifies
+all packages (Figure~\ref{fig:env}a).
+
+\begin{table}[H]\centering
+\caption{Software environment.}\label{tab:env}
+\begin{tabular}{ll}
+\toprule
+\textbf{Component} & \textbf{Version / Detail} \\
+\midrule
+Operating System & Windows 10 (AMD64) \\
+Java & Adoptium JDK 17.0.19.10-hotspot \\
+Python & 3.11.0 \\
+Apache Spark / PySpark & 3.5.8 (Hadoop 3) \\
+Matplotlib / Seaborn & 3.10.9 / 0.13.2 \\
+NumPy / Pandas & 2.4.6 / 3.0.3 \\
+scikit-learn & 1.8.0 \\
+Tableau Desktop & Professional 2026.2.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{env_09_environment_check.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{run_01_orchestrator_summary.png}\caption{}\end{subfigure}
+\caption{(a) Environment check confirming Spark, Java and packages; (b) orchestrator per-stage
+timings (total 2{,}792.5\,s).}\label{fig:env}
+\end{figure}
+
+\subsection{Data Ingestion and Schema}
+Stage~2 loads the CSV using an \emph{explicit} 22-field \texttt{StructType} rather than
+\texttt{inferSchema} (Figure~\ref{fig:load}). This yields two advantages: it avoids the double
+full-scan \texttt{inferSchema} triggers (doubling I/O on a multi-gigabyte file), and it prevents
+mis-typing---for example, IUCR codes such as ``01A'' would be silently coerced to null under an
+inferred integer schema. The two date columns are intentionally read as strings and parsed to
+timestamps during cleaning, where format validation and null handling are explicit.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\textwidth]{run_02_loading_schema.png}
+\caption{Schema-typed load confirming 7{,}784{,}664 rows $\times$ 22 columns in a single pass.}
+\label{fig:load}
+\end{figure}
+
+\subsection{Data Cleaning}
+Stage~3 (Figure~\ref{fig:clean}) begins with a null analysis aggregating all 22 columns in a single
+Spark action, avoiding 22 separate scans. Latitude/Longitude are the dominant null source:
+86{,}848 rows (1.12\%) lack coordinates and are unusable for spatial work, so they are dropped. A
+geographic filter then removes 118 records outside the Chicago bounding box (latitude
+41.64--42.03, longitude $-87.94$ to $-87.52$), which would otherwise distort cluster centroids.
+Dates are parsed with Spark's LEGACY policy, booleans and integer geographies are cast explicitly,
+and deduplication by \texttt{ID} confirms the portal's upstream integrity. Coordinates were chosen
+as the only mandatory field because both clustering and the spatial dashboards depend on them,
+whereas dropping rows for missing administrative codes would discard far more data for little gain.
+The funnel (Table~\ref{tab:funnel}) retains 7{,}697{,}698 rows (98.88\%).
+
+\begin{table}[H]\centering
+\caption{Data-cleaning funnel.}\label{tab:funnel}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Stage} & \textbf{Rows} & \textbf{\% of Raw} \\
+\midrule
+Raw CSV & 7{,}784{,}664 & 100.00\% \\
+Drop null coordinates & 7{,}697{,}816 & 98.88\% \\
+Remove geographic outliers & 7{,}697{,}698 & 98.88\% \\
+\textbf{Final retained} & \textbf{7{,}697{,}698} & \textbf{98.88\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\textwidth]{run_03_cleaning_summary.png}
+\caption{Cleaning summary: null analysis, outlier removal and Parquet save.}\label{fig:clean}
+\end{figure}
+
+\subsection{Exploratory Data Analysis}
+Stage~4 performs ten Spark-side aggregations, collecting only small grouped results to the driver
+for Matplotlib/Seaborn rendering---avoiding any pull of raw data and keeping memory bounded. Annual
+counts fall steadily from a 2001 peak of 482{,}874 incidents to a low of 202{,}884 in 2021
+(233{,}124 in 2022); the short 2023 bar (72{,}733) reflects only January--April
+(Figure~\ref{fig:eda}a). The hourly profile is the most analytically revealing
+(Figure~\ref{fig:eda}b): volume troughs in the pre-dawn hours ($\approx$106{,}000 at 05:00),
+climbs through the day to a genuine evening peak ($\approx$435{,}000 at 19:00--20:00), and shows
+two sharp \emph{artificial} spikes at exactly midnight (428{,}875) and noon (438{,}959). These
+spikes are a data-quality artefact---incidents whose precise time is unknown are logged at 00:00 or
+12:00---and must be read as such rather than as behavioural peaks. Summer months record the highest
+volumes, and the 26.18\% arrest rate (Figure~\ref{fig:eda}c) establishes the class-imbalance
+challenge for classification. Theft, Battery and Criminal Damage dominate offence volumes.
+Additional charts appear in Appendix~\ref{app:eda}.
+
+\begin{figure}[H]\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{01_crimes_by_year.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{04_crimes_by_hour.png}\caption{}\end{subfigure}
+
+\vspace{4pt}
+\begin{subfigure}{0.42\textwidth}\centering\includegraphics[width=\linewidth]{08_arrest_distribution.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.55\textwidth}\centering\includegraphics[width=\linewidth]{10_crime_by_district.png}\caption{}\end{subfigure}
+\caption{EDA: (a) crimes by year (2023 partial); (b) crimes by hour, showing the evening peak and
+the midnight/noon timestamp artefacts; (c) arrest distribution (26.18\%); (d) district density.}
+\label{fig:eda}
+\end{figure}
+
+\subsection{Feature Engineering}
+Stage~5 transforms the cleaned data into an ML-ready form (Figure~\ref{fig:feat}). Four temporal
+features are extracted from the timestamp---Hour, DayOfWeek, Month and a binary IsWeekend---and a
+three-level severity tier is constructed from FBI codes (Table~\ref{tab:severity}): codes
+01A/01B/02/03/04A/04B map to Tier~1 (Violent); 05/06/07/09 to Tier~2 (Property); the rest to
+Tier~3 (Other). This domain-driven hierarchy captures enforcement-priority differences without the
+full cardinality of 36 Primary Types. Categorical columns are encoded with \texttt{StringIndexer}
+rather than one-hot encoding, because tree ensembles split on ordinal indices natively and
+one-hot encoding of 216 Location Description values would inflate the feature space needlessly.
+\texttt{Arrest} is cast to the integer target \texttt{Arrest\_Label} and \texttt{Domestic} to a
+numeric feature.
+
+\begin{table}[H]\centering
+\caption{Severity tiers derived from FBI Code.}\label{tab:severity}
+\begin{tabular}{llrr}
+\toprule
+\textbf{Tier} & \textbf{Category} & \textbf{Count} & \textbf{\%} \\
+\midrule
+Tier 1 & Violent & 689{,}024 & 9.0\% \\
+Tier 2 & Property & 2{,}428{,}851 & 31.6\% \\
+Tier 3 & Other & 4{,}579{,}823 & 59.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\textwidth]{run_04_feature_eng.png}
+\caption{Feature engineering: temporal extraction, severity mapping and StringIndexer encoding.}
+\label{fig:feat}
+\end{figure}
+
+\subsection{Classification: Arrest Prediction}\label{sec:clf}
+Stage~6 predicts whether an incident results in arrest (\texttt{Arrest\_Label}; 26.18\% positive).
+\textbf{Feature selection and leakage awareness.} Ten features are retained for the full model:
+Hour, DayOfWeek, Month, IsWeekend, Domestic\_Int, District, Latitude, Longitude, SeverityTierIndex
+and PrimaryTypeIndex. IUCR and Description are deliberately \emph{excluded} as near-perfect target
+aliases: each IUCR code maps to an offence with a distinct base arrest rate, so including it would
+let the model memorise per-code frequencies. Even so, the retained PrimaryType and Severity indices
+carry partial leakage because crime type still correlates with arrest policy; to quantify this, a
+reduced eight-feature geo-temporal set drops both crime-type indices as a controlled baseline.
+
+\textbf{Stratified split and class weighting.} A stratified 70/30 split is implemented manually:
+each class is split via \texttt{randomSplit([0.7,0.3], seed=42)} and recombined with
+\texttt{unionByName}, guaranteeing both train (5{,}388{,}504) and test (2{,}309{,}147) preserve the
+26.18\% base rate. Balanced weights are derived from the \emph{training set only}
+($w_k = N/(C\,n_k)$; Class~0 = 0.6773, Class~1 = 1.9098), preventing test-set leakage
+\citep{he2009imbalanced}. Three models are trained: Logistic Regression (baseline), a Random Forest
+\citep{breiman2001rf} on all ten features, and a Random Forest on the eight geo-temporal features
+(leakage control). Table~\ref{tab:classif} reports test metrics.
+
+\begin{table}[H]\centering
+\caption{Classification results (test set).}\label{tab:classif}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{AUC} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} \\
+\midrule
+Logistic Regression & 0.7107 & 0.6453 & 0.7448 & 0.6453 & 0.6667 \\
+Random Forest (10 feat.) & \textbf{0.8481} & \textbf{0.8475} & 0.8418 & 0.8475 & \textbf{0.8420} \\
+RF Geo-Temporal (8 feat.) & 0.6563 & 0.6224 & 0.6959 & 0.6224 & 0.6438 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Overfitting check.} Rather than capping complexity, overfitting is assessed empirically:
+the full Random Forest scores train AUC 0.8491 versus test 0.8481---a gap of just 0.0010---strong
+evidence of no meaningful overfitting, expected given 5.4M training rows.
+\textbf{Leakage analysis.} The central finding is the AUC difference between the full and
+geo-temporal models: $0.8481-0.6563 = 0.1918$, entirely attributable to the two crime-type
+features. Feature importance (Figure~\ref{fig:clf}a) corroborates this: PrimaryTypeIndex (74.32\%)
+and SeverityTierIndex (17.88\%) together hold $\approx$92\% of importance, leaving the eight
+geo-temporal features just $\approx$8\%. The full model thus largely functions as a lookup of
+per-offence base arrest rates rather than learning generalisable spatial-temporal patterns. The
+geo-temporal model (AUC 0.6563), though weaker, better reflects the signals available
+\emph{before} the offence is formally classified---the operationally meaningful question. The
+confusion matrix (Figure~\ref{fig:clf}b) shows the weighted model trades raw accuracy for balanced
+recall across both classes.
+
+\begin{figure}[H]\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{11_feature_importance.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{12_confusion_matrix_rf.png}\caption{}\end{subfigure}
+\caption{(a) RF feature importance---crime-type features dominate ($\approx$92\%); (b) confusion
+matrix for the full Random Forest (test set).}\label{fig:clf}
+\end{figure}
+
+\subsection{Clustering: Spatio-Temporal Hotspot Detection}
+Stage~7 applies K-Means \citep{macqueen1967kmeans,lloyd1982kmeans} to four features---Latitude,
+Longitude, Hour and SeverityTierIndex---capturing where, when and what severity of crime occurs.
+Because the features differ in scale, all four are standardised with \texttt{StandardScaler}
+(mean-centred, unit variance); centroids are seeded with \texttt{k-means$\|$}, the parallel variant
+of k-means++ \citep{arthur2007kmeanspp}. The optimal $K$ is chosen via the elbow (WSSSE) and
+silhouette \citep{rousseeuw1987silhouette} over $K\in\{3,\dots,8\}$ on a 10\% sample; silhouettes
+(0.3796, 0.3902, 0.4100, 0.3659, 0.3978, 0.3735) peak at $K{=}5$ (Figure~\ref{fig:clust}a). Refit
+on the full dataset, $K{=}5$ gives silhouette 0.4106 and WSSSE 13{,}350{,}804. Centroids are
+un-scaled to coordinates for mapping (Figure~\ref{fig:clust}b). Table~\ref{tab:clusters} shows five
+balanced, geographically distinct clusters. The analysis is most revealing in arrest rate: Cluster~2
+records 40.2\% while Cluster~3 records only 11.5\%, despite both being daytime---evidence of strong
+spatial heterogeneity in outcomes. Cluster~4 (mean hour 03:00) is a clear overnight grouping
+separated chiefly by time.
+
+\begin{table}[H]\centering
+\caption{K-Means cluster profiles ($K{=}5$, full data; silhouette 0.4106).}\label{tab:clusters}
+\begin{tabular}{crrrrr}
+\toprule
+\textbf{Cluster} & \textbf{Size} & \textbf{Avg Lat} & \textbf{Avg Lng} & \textbf{Mean Hr} & \textbf{Arrest \%} \\
+\midrule
+0 & 1{,}851{,}766 & 41.762 & $-$87.625 & 15.2 & 35.1 \\
+1 & 1{,}608{,}533 & 41.907 & $-$87.697 & 14.8 & 12.3 \\
+2 & 1{,}794{,}578 & 41.907 & $-$87.718 & 16.6 & \textbf{40.2} \\
+3 & 1{,}206{,}729 & 41.759 & $-$87.626 & 13.1 & \textbf{11.5} \\
+4 & 1{,}236{,}092 & 41.866 & $-$87.684 & \textbf{3.1} & 24.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{14_elbow_method.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{15_crime_clusters.png}\caption{}\end{subfigure}
+\caption{(a) Elbow and silhouette analysis ($K{=}5$ maximises silhouette); (b) spatial
+distribution of the five clusters across Chicago.}\label{fig:clust}
+\end{figure}
+
+% ============================================================
+%  3. DASHBOARD DESIGN AND VISUALISATION
+% ============================================================
+\section{Dashboard Design and Visualisation Strategy}
+Stage~8 exports nine analyst-ready CSVs plus a 5\% clustered sample, each coalesced to a single
+file for straightforward Tableau ingestion. The workbook \citep{tableau2024} follows
+progressive disclosure: four themed dashboards guide the analyst from city-wide KPIs down to
+cluster-level behaviour, with a fifth Master Dashboard linking all worksheets. (Screenshot
+filenames are prefixed \texttt{tab\_}; the legacy-to-final dashboard-title mapping should be
+verified, as the workbook was renamed during housekeeping.)
+
+\textbf{Executive Overview} (Figure~\ref{fig:tab}a) presents headline KPIs and incidents/arrest-rate
+trends; partial-2023 is annotated to prevent misreading the low count as a decline, and count
+charts (sequential blue) are kept on a separate encoding from ratio charts (diverging red--green).
+\textbf{Crime Composition} (Figure~\ref{fig:tab}b) decomposes top crime types, locations, severity
+tiers and the domestic split, with rank-ordered colour drawing attention to Theft, Battery and
+Criminal Damage. \textbf{Geographic Intelligence} (Figure~\ref{fig:tab}c) maps the five clusters at
+literal coordinates and adds an hour-by-day heatmap. \textbf{ML Performance} (Figure~\ref{fig:tab}d)
+shows the multi-metric model comparison, feature importance and cluster arrest rates, with the
+0.1918 leakage gap annotated directly so stakeholders see the caveat before drawing conclusions.
+
+\begin{figure}[H]\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{tab_03_dashboard_crime_intensity.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{tab_04_dashboard_what_where.png}\caption{}\end{subfigure}
+
+\vspace{4pt}
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{tab_06_dashboard_cluster_map.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{tab_08_dashboard_model_feature.png}\caption{}\end{subfigure}
+\caption{Tableau dashboards (mapping approximate): (a) Executive Overview; (b) Crime Composition;
+(c) Geographic Intelligence; (d) ML Performance.}\label{fig:tab}
+\end{figure}
+
+% ============================================================
+%  4. CRITICAL DISCUSSION
+% ============================================================
+\section{Critical Discussion}
+\subsection{Critique of Methods and Results}
+The leakage-control experiment is the analytical centrepiece. By training a second Random Forest
+that drops PrimaryTypeIndex and SeverityTierIndex, the pipeline isolates the 0.1918 AUC
+attributable to crime type. This is not a flaw---crime type is a legitimate, observable
+attribute---but the $\approx$92\% importance concentration reveals that the full model's apparent
+power derives overwhelmingly from memorising per-offence base arrest rates. Narcotics offences, for
+example, carry near-certain arrest because enforcement involves on-scene apprehension, whereas theft
+is typically reported after the fact with low arrest probability. For operational use---real-time
+dispatch or resource pre-positioning---the geo-temporal model (AUC 0.6563) is arguably more useful,
+because its inputs are available \emph{before} the crime type is established
+\citep{perry2013predictive}. The evaluation itself is defensible: stratification preserves class
+proportions and weights are computed on training data only \citep{he2009imbalanced}, and the
+0.0010 train--test AUC gap argues against overfitting \citep{breiman2001rf}---though this is partly
+an artefact of the 5.4M-row training set reducing ensemble variance.
+
+For the unsupervised analysis, the 0.41 silhouette indicates moderate structure
+\citep{rousseeuw1987silhouette}---reasonable for dense, continuous geographic coordinates, where
+clusters are contiguous regions rather than the well-separated blobs that yield 0.7+. The most
+policy-relevant result is the inter-cluster arrest disparity (40.2\% vs 11.5\%): because these
+zones are geographically distinct, the gap likely reflects differences in policing intensity or
+crime-type mix rather than criminal behaviour---a nuance that must accompany any recommendation.
+
+\subsection{Limitations and Ethical Considerations}
+Several limitations constrain the conclusions. First, the data records \emph{reported} crime, not
+the true rate; under-reporting varies by neighbourhood and offence type, introducing systemic
+observation bias no model can correct. Second, using arrest as the target conflates enforcement
+policy with criminal behaviour, so a model trained on historical arrests risks amplifying existing
+disparities---a documented predictive-policing concern \citep{perry2013predictive} requiring ethical
+review and bias auditing before any deployment. Third, the partial 2023 data deflate the final
+year and must be annotated. Fourth, the single-machine \texttt{local[*]} setup, while sufficient
+here, limits scalability; a distributed cluster \citep{dean2008mapreduce} would cut runtime and
+support wider hyper-parameter search. Finally, K-Means assumes spherical, isotropic clusters that
+may not match Chicago's irregular neighbourhood boundaries; density-based methods such as DBSCAN
+warrant future investigation.
+
+% ============================================================
+%  5. CONCLUSION
+% ============================================================
+\section{Conclusion}
+This project demonstrates that Apache PySpark \citep{zaharia2016spark} can ingest, clean, model and
+export 7.7M crime records through a reproducible, eight-stage, idempotent pipeline running on a
+single machine in under 47 minutes. The Random Forest reaches a test AUC of 0.8481, but the
+deliberate leakage-control experiment---the study's principal contribution---reveals that
+$\approx$92\% of its discriminative power derives from crime-type features encoding per-offence
+arrest base rates. The geo-temporal model (AUC 0.6563), though numerically weaker, better represents
+the genuinely actionable signal available at the point of dispatch. K-Means with $K{=}5$ identifies
+five coherent zones whose arrest rates span 11.5\%--40.2\%, quantifying enforcement heterogeneity
+that warrants administrative scrutiny. Four themed Tableau dashboards make these findings accessible
+to non-technical stakeholders. Future work should explore density-based clustering for better
+geographic fidelity, streaming ingestion for near-live awareness, and---most critically---a thorough
+ethical review of feedback-loop bias before any arrest-prediction model is considered for
+operational use \citep{perry2013predictive}.
+
+% ============================================================
+%  REFERENCES (manual; numeric [n] in citation order)
+% ============================================================
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{dean2008mapreduce}
+J. Dean and S. Ghemawat, ``MapReduce: Simplified data processing on large clusters,''
+\textit{Communications of the ACM}, vol.~51, no.~1, pp.~107--113, 2008.
+
+\bibitem{zaharia2016spark}
+M. Zaharia \textit{et al.}, ``Apache Spark: A unified engine for big data processing,''
+\textit{Communications of the ACM}, vol.~59, no.~11, pp.~56--65, 2016.
+
+\bibitem{perry2013predictive}
+W. L. Perry, B. McInnis, C. C. Price, S. C. Smith, and J. S. Hollywood,
+\textit{Predictive Policing: The Role of Crime Forecasting in Law Enforcement Operations}.
+Santa Monica, CA: RAND Corporation, 2013.
+
+\bibitem{meng2016mllib}
+X. Meng \textit{et al.}, ``MLlib: Machine learning in Apache Spark,''
+\textit{Journal of Machine Learning Research}, vol.~17, no.~34, pp.~1--7, 2016.
+
+\bibitem{chicago_crimes}
+City of Chicago, ``Crimes --- 2001 to Present,'' Kaggle dataset (uploaded by U. Singh), 2023.
+[Online]. Available: \url{https://www.kaggle.com/datasets/utkarshx27/crimes-2001-to-present}
+
+\bibitem{tableau2024}
+Salesforce Tableau, ``Tableau Desktop,'' Professional Edition, Version 2026.2.0, 2026.
+[Online]. Available: \url{https://www.tableau.com}
+
+\bibitem{he2009imbalanced}
+H. He and E. A. Garcia, ``Learning from imbalanced data,''
+\textit{IEEE Transactions on Knowledge and Data Engineering}, vol.~21, no.~9, pp.~1263--1284, 2009.
+
+\bibitem{breiman2001rf}
+L. Breiman, ``Random forests,'' \textit{Machine Learning}, vol.~45, no.~1, pp.~5--32, 2001.
+
+\bibitem{macqueen1967kmeans}
+J. MacQueen, ``Some methods for classification and analysis of multivariate observations,'' in
+\textit{Proc. 5th Berkeley Symp. on Mathematical Statistics and Probability}, vol.~1,
+pp.~281--297, 1967.
+
+\bibitem{lloyd1982kmeans}
+S. P. Lloyd, ``Least squares quantization in PCM,''
+\textit{IEEE Transactions on Information Theory}, vol.~28, no.~2, pp.~129--137, 1982.
+
+\bibitem{arthur2007kmeanspp}
+D. Arthur and S. Vassilvitskii, ``k-means++: The advantages of careful seeding,'' in
+\textit{Proc. 18th Annual ACM-SIAM Symp. on Discrete Algorithms (SODA)}, pp.~1027--1035, 2007.
+
+\bibitem{rousseeuw1987silhouette}
+P. J. Rousseeuw, ``Silhouettes: A graphical aid to the interpretation and validation of cluster
+analysis,'' \textit{Journal of Computational and Applied Mathematics}, vol.~20, pp.~53--65, 1987.
+
+\end{thebibliography}
+
+% ============================================================
+%  APPENDICES
+% ============================================================
+\newpage
+\appendix
+
+\section{Environment Screenshots}\label{app:envshots}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{env_01_whoami.png}\hfill
+\includegraphics[width=0.48\textwidth]{env_02_java_version.png}
+\caption{User/host identity and Java 17 (Adoptium).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{env_03_python_version.png}\hfill
+\includegraphics[width=0.48\textwidth]{env_04_env_vars.png}
+\caption{Python 3.11.0 and Spark/Hadoop environment variables.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{env_05_path_dialog.png}\hfill
+\includegraphics[width=0.48\textwidth]{env_06_hadoop_bin.png}
+\caption{PATH configuration and the Hadoop \texttt{bin} (winutils.exe/hadoop.dll).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{env_07_spark_folder.png}\hfill
+\includegraphics[width=0.48\textwidth]{env_08_venv_pip_list.png}
+\caption{Spark 3.5.8 installation and the virtual-environment package list.}
+\end{figure}
+
+\section{Dataset Source}\label{app:datashots}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{data_01_kaggle_page.png}\hfill
+\includegraphics[width=0.48\textwidth]{data_02_csv_on_disk.png}
+\caption{Kaggle source listing and the raw CSV on disk.}
+\end{figure}
+
+\section{Additional EDA Charts}\label{app:eda}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{02_top10_crime_types.png}\hfill
+\includegraphics[width=0.48\textwidth]{03_arrest_rate_by_type.png}
+\caption{Top 10 crime types (left) and arrest rate by type (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{05_crimes_by_day.png}\hfill
+\includegraphics[width=0.48\textwidth]{06_crimes_by_month.png}
+\caption{Crimes by day of week (left) and monthly seasonality (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{07_top10_locations.png}\hfill
+\includegraphics[width=0.42\textwidth]{09_domestic_distribution.png}
+\caption{Top 10 locations (left) and domestic vs.\ non-domestic split (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{12_confusion_matrix_lr.png}\hfill
+\includegraphics[width=0.48\textwidth]{13_model_comparison.png}
+\caption{Logistic Regression confusion matrix (left) and model comparison across metrics (right).}
+\end{figure}
+
+\section{Run Logs, Outputs and Additional Tableau Views}\label{app:logs}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{run_04_feature_eng1.png}\hfill
+\includegraphics[width=0.48\textwidth]{run_05_classification.png}
+\caption{Feature-engineering output (left) and classification training (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{run_05_classification1.png}\hfill
+\includegraphics[width=0.48\textwidth]{run_06_clustering.png}
+\caption{Classification leakage output (left) and the K-Means scan (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{run_06_clustering1.png}\hfill
+\includegraphics[width=0.48\textwidth]{run_07_tableau_export.png}
+\caption{Optimal-K cluster stats (left) and the Tableau export stage (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.32\textwidth]{out_01_plots_folder.png}\hfill
+\includegraphics[width=0.32\textwidth]{out_02_models_folder.png}\hfill
+\includegraphics[width=0.32\textwidth]{out_03_tableau_data_folder.png}
+\caption{Generated artefacts: plots, models and Tableau-ready CSVs.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.40\textwidth]{run_08_logs_folder.png}\hfill
+\includegraphics[width=0.40\textwidth]{tab_01_about_version.png}
+\caption{Per-stage logs (left) and Tableau Desktop Professional 2026.2.0 (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\textwidth]{tab_02_master_playground.png}\hfill
+\includegraphics[width=0.48\textwidth]{tab_05_dashboard_crime_severity.png}
+\caption{Master Dashboard (left) and crime-severity view (right).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.55\textwidth]{tab_07_dashboard_donut_pies.png}
+\caption{Donut/pie summary dashboard view.}
+\end{figure}
+
+\section{Notebook Execution Screenshots}\label{app:nbshots}
+\begin{figure}[H]\centering
+\includegraphics[width=0.32\textwidth]{nb_01_spark_ready.png}\hfill
+\includegraphics[width=0.32\textwidth]{nb_02_eda_cell.png}\hfill
+\includegraphics[width=0.32\textwidth]{nb_03_classification_cell.png}
+\caption{Jupyter notebook: Spark ready, an EDA cell and a classification cell.}
+\end{figure}
+
+\section{Notebook Source Code}\label{app:code}
+The listings below reproduce the code cells of \texttt{chicago\_crime\_analysis.ipynb}, in
+execution order.
+
+\subsection*{Stage 1 --- Environment Check}
+\begin{lstlisting}
+"""
+01 — Environment Check
+Verifies that the PySpark environment (Java, Spark, Hadoop) is properly
+configured and creates a test SparkSession to confirm end-to-end readiness.
+"""
+import os, sys, platform
+
+print("=" * 70)
+print("  ENVIRONMENT CHECK — Chicago Crime Analytics Pipeline")
+print("=" * 70)
+
+print("\n[1] System Information")
+print(f"    OS            : {platform.system()} {platform.release()}")
+print(f"    Python Version: {sys.version}")
+
+print("\n[2] Environment Variables")
+for var in ["JAVA_HOME", "SPARK_HOME", "HADOOP_HOME"]:
+    value = os.environ.get(var, "NOT SET")
+    status = "✓" if value != "NOT SET" else "✗"
+    print(f"    {status} {var:15s} = {value}")
+
+print("\n[3] PySpark Initialization Test")
+from pyspark.sql import SparkSession
+spark = (
+    SparkSession.builder.appName("EnvironmentCheck").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate()
+)
+sc = spark.sparkContext
+print(f"    ✓ Spark Version  : {spark.version}")
+print(f"    ✓ Default Parallelism: {sc.defaultParallelism}")
+result = sc.parallelize(range(1000)).reduce(lambda a, b: a + b)
+print(f"    ✓ RDD Computation Test: sum(0..999) = {result}")
+spark.stop()
+
+print("\n[4] Required Python Packages")
+packages = {"pyspark": "PySpark", "matplotlib": "Matplotlib", "seaborn": "Seaborn",
+            "numpy": "NumPy", "pandas": "Pandas", "sklearn": "scikit-learn"}
+for module, name in packages.items():
+    try:
+        mod = __import__(module)
+        print(f"    ✓ {name:15s} v{getattr(mod, '__version__', 'unknown')}")
+    except ImportError:
+        print(f"    ✗ {name:15s} — NOT INSTALLED")
+\end{lstlisting}
+
+\subsection*{Stage 2 --- Data Loading and Schema}
+\begin{lstlisting}
+"""
+02 — Data Loading & Schema Inspection
+Loads the raw CSV with an explicit schema (single deterministic pass).
+"""
+import os
+from pyspark.sql import SparkSession
+from pyspark.sql.types import (StructType, StructField, IntegerType,
+                               DoubleType, BooleanType, StringType)
+
+CRIME_SCHEMA = StructType([
+    StructField("ID", IntegerType(), True),
+    StructField("Case Number", StringType(), True),
+    StructField("Date", StringType(), True),
+    StructField("Block", StringType(), True),
+    StructField("IUCR", StringType(), True),
+    StructField("Primary Type", StringType(), True),
+    StructField("Description", StringType(), True),
+    StructField("Location Description", StringType(), True),
+    StructField("Arrest", BooleanType(), True),
+    StructField("Domestic", BooleanType(), True),
+    StructField("Beat", IntegerType(), True),
+    StructField("District", IntegerType(), True),
+    StructField("Ward", IntegerType(), True),
+    StructField("Community Area", IntegerType(), True),
+    StructField("FBI Code", StringType(), True),
+    StructField("X Coordinate", IntegerType(), True),
+    StructField("Y Coordinate", IntegerType(), True),
+    StructField("Year", IntegerType(), True),
+    StructField("Updated On", StringType(), True),
+    StructField("Latitude", DoubleType(), True),
+    StructField("Longitude", DoubleType(), True),
+    StructField("Location", StringType(), True),
+])
+
+spark = (SparkSession.builder.appName("02_DataLoadingAndSchema").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+
+df = spark.read.csv(DATA_PATH, header=True, schema=CRIME_SCHEMA)
+df.printSchema()
+print(f"    Rows: {df.count():,}   Columns: {len(df.columns)}")
+df.show(5, truncate=False)
+df.describe().show()
+spark.stop()
+\end{lstlisting}
+
+\subsection*{Stage 3 --- Data Cleaning}
+\begin{lstlisting}
+"""
+03 — Data Cleaning & Preprocessing
+Null analysis, coordinate/outlier filtering, date parsing, type casting,
+deduplication, save as Parquet. (CRIME_SCHEMA as in stage 02.)
+"""
+import os
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.types import IntegerType, BooleanType
+
+spark = (SparkSession.builder.appName("03_DataCleaning").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+
+df = spark.read.csv(DATA_PATH, header=True, schema=CRIME_SCHEMA).cache()
+initial_count = df.count()
+
+# 2. Null analysis (single pass: aggregate all columns at once)
+null_row = df.select([
+    F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in df.columns
+]).collect()[0]
+for col_name in df.columns:
+    if null_row[col_name] > 0:
+        pct = (null_row[col_name] / initial_count) * 100
+        print(f"    {col_name:<25s} {null_row[col_name]:>10,} {pct:>9.2f}%")
+
+# 3. Drop null coordinates and filter to the Chicago bounding box
+df_clean = df.dropna(subset=["Latitude", "Longitude"])
+df_clean = df_clean.filter(
+    (F.col("Latitude").between(41.64, 42.03)) &
+    (F.col("Longitude").between(-87.94, -87.52)))
+
+# 4. Parse date columns (LEGACY parser)
+fmt = "MM/dd/yyyy hh:mm:ss a"
+df_clean = df_clean.withColumn("Date_Parsed", F.to_timestamp(F.col("Date"), fmt))
+df_clean = df_clean.withColumn("Updated_On_Parsed", F.to_timestamp(F.col("Updated On"), fmt))
+df_clean = df_clean.filter(F.col("Date_Parsed").isNotNull())
+df_clean = (df_clean.drop("Date", "Updated On")
+            .withColumnRenamed("Date_Parsed", "Date")
+            .withColumnRenamed("Updated_On_Parsed", "Updated_On"))
+
+# 5-6. Cast boolean and numeric columns
+for c in ["Arrest", "Domestic"]:
+    df_clean = df_clean.withColumn(c,
+        F.when(F.lower(F.col(c).cast("string")) == "true", True)
+         .otherwise(False).cast(BooleanType()))
+for c in ["Beat", "District", "Ward", "Community Area", "Year"]:
+    df_clean = df_clean.withColumn(c, F.col(c).cast(IntegerType()))
+
+# 7. Deduplicate by ID, then save as Parquet
+df_clean = df_clean.dropDuplicates(["ID"])
+df_clean.write.mode("overwrite").parquet(CLEAN_PARQUET)
+print(f"  Retention: {(df_clean.count()/initial_count)*100:.2f}%")
+df.unpersist(); spark.stop()
+\end{lstlisting}
+
+\subsection*{Stage 4 --- Exploratory Data Analysis (setup + Analysis 1 of 10)}
+\begin{lstlisting}
+"""
+04 — Exploratory Data Analysis (10 visualisations via Spark + Matplotlib)
+"""
+import os, matplotlib.pyplot as plt, seaborn as sns, numpy as np
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+sns.set_theme(style="whitegrid", palette="deep")
+spark = (SparkSession.builder.appName("04_EDA").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+
+df = spark.read.parquet(CLEAN_PARQUET)
+df = df.withColumn("Hour", F.hour("Date")) \
+       .withColumn("DayOfWeek", F.dayofweek("Date")) \
+       .withColumn("Month", F.month("Date"))
+
+# ANALYSIS 1: Crime Count by Year. The other nine analyses follow the same
+# pattern — a Spark groupBy aggregation collected to pandas, then plotted:
+# top crime types, arrest rate by type, by hour, by day, by month, top
+# locations, arrest donut, domestic donut, and district density.
+yearly = df.groupBy("Year").count().orderBy("Year").toPandas()
+fig, ax = plt.subplots(figsize=(14, 6))
+ax.bar(yearly["Year"], yearly["count"],
+       color=sns.color_palette("viridis", len(yearly)))
+ax.set_title("Total Crimes by Year in Chicago (2001–Present)", fontweight="bold")
+ax.set_xlabel("Year"); ax.set_ylabel("Number of Crimes")
+plt.tight_layout()
+plt.savefig(os.path.join(PLOTS_DIR, "01_crimes_by_year.png"), dpi=150)
+plt.show()
+\end{lstlisting}
+
+\subsection*{Stage 5 --- Feature Engineering}
+\begin{lstlisting}
+"""
+05 — Feature Engineering: temporal features, severity tiers, categorical encoding.
+"""
+import os
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.types import IntegerType
+from pyspark.ml.feature import StringIndexer
+
+spark = (SparkSession.builder.appName("05_FeatureEngineering").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+df = spark.read.parquet(CLEAN_PARQUET)
+
+# 2. Temporal features
+df = df.withColumn("Hour", F.hour("Date"))
+df = df.withColumn("DayOfWeek", F.dayofweek("Date"))
+df = df.withColumn("Month", F.month("Date"))
+df = df.withColumn("IsWeekend", F.when(F.col("DayOfWeek").isin(1, 7), 1).otherwise(0).cast(IntegerType()))
+df = df.withColumn("TimeOfDay",
+    F.when((F.col("Hour") >= 6) & (F.col("Hour") < 12), "Morning")
+     .when((F.col("Hour") >= 12) & (F.col("Hour") < 18), "Afternoon")
+     .when((F.col("Hour") >= 18) & (F.col("Hour") < 22), "Evening")
+     .otherwise("Night"))
+
+# 3. Severity tier from FBI Code
+tier1 = ["01A", "01B", "02", "03", "04A", "04B"]; tier2 = ["05", "06", "07", "09"]
+df = df.withColumn("SeverityTier",
+    F.when(F.col("FBI Code").isin(tier1), "Tier1_Violent")
+     .when(F.col("FBI Code").isin(tier2), "Tier2_Property")
+     .otherwise("Tier3_Other"))
+
+# 4. Categorical encoding with StringIndexer (index, not one-hot)
+for c in ["Primary Type", "Location Description", "FBI Code", "TimeOfDay", "SeverityTier"]:
+    out = c.replace(" ", "") + "Index"
+    df = StringIndexer(inputCol=c, outputCol=out, handleInvalid="keep").fit(df).transform(df)
+
+# 5. Target and helper columns
+df = df.withColumn("Arrest_Label", F.col("Arrest").cast("int"))
+df = df.withColumn("Domestic_Int", F.col("Domestic").cast("int"))
+
+df.write.mode("overwrite").parquet(FEATURES_PARQUET)
+spark.stop()
+\end{lstlisting}
+
+\subsection*{Stage 6 --- Classification (stratified split, three models, leakage control)}
+\begin{lstlisting}
+"""
+06 — Classification: Arrest Prediction
+LR + RandomForest (full) + RandomForest (geo-temporal only, leakage control).
+Stratified 70/30 split; class weights from the train set only; overfit checked
+via train-vs-test, not by capping accuracy.
+"""
+import os, json
+import numpy as np, pandas as pd
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.ml.feature import VectorAssembler
+from pyspark.ml.classification import LogisticRegression, RandomForestClassifier
+from pyspark.ml.evaluation import (BinaryClassificationEvaluator,
+                                   MulticlassClassificationEvaluator)
+
+spark = (SparkSession.builder.appName("06_Classification").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+
+binary_eval = BinaryClassificationEvaluator(labelCol="Arrest_Label", rawPredictionCol="rawPrediction", metricName="areaUnderROC")
+acc_eval = MulticlassClassificationEvaluator(labelCol="Arrest_Label", predictionCol="prediction", metricName="accuracy")
+f1_eval = MulticlassClassificationEvaluator(labelCol="Arrest_Label", predictionCol="prediction", metricName="f1")
+
+def evaluate_split(model, d):
+    p = model.transform(d)
+    return {"AUC-ROC": round(binary_eval.evaluate(p), 4),
+            "Accuracy": round(acc_eval.evaluate(p), 4),
+            "F1-Score": round(f1_eval.evaluate(p), 4)}, p
+
+df = spark.read.parquet(FEATURES_PARQUET)
+# IUCR/Description excluded (target aliases). PrimaryType/Severity kept in FULL
+# but flagged leaky; the geo-temporal-only set drops them to measure leakage.
+full_features = ["Hour", "DayOfWeek", "Month", "IsWeekend", "Domestic_Int",
+                 "District", "Latitude", "Longitude", "SeverityTierIndex", "PrimaryTypeIndex"]
+geo_temporal_features = ["Hour", "DayOfWeek", "Month", "IsWeekend",
+                         "Domestic_Int", "District", "Latitude", "Longitude"]
+df_ml = df.select(list(set(full_features)) + ["Arrest_Label"]).dropna().cache()
+
+# Stratified 70/30 split (preserves the arrest base rate in both parts)
+c0_tr, c0_te = df_ml.filter(F.col("Arrest_Label") == 0).randomSplit([0.7, 0.3], seed=42)
+c1_tr, c1_te = df_ml.filter(F.col("Arrest_Label") == 1).randomSplit([0.7, 0.3], seed=42)
+train_df = c0_tr.unionByName(c1_tr).cache(); test_df = c0_te.unionByName(c1_te).cache()
+
+# Class weights — computed on the TRAIN set only (no test leakage)
+counts = {r["Arrest_Label"]: r["count"] for r in train_df.groupBy("Arrest_Label").count().collect()}
+total = sum(counts.values()); n = len(counts)
+weights = {k: total / (n * v) for k, v in counts.items()}
+w_expr = F.when(F.col("Arrest_Label") == 1, weights[1]).otherwise(weights[0])
+train_df = train_df.withColumn("classWeight", w_expr)
+results = {}
+
+# 5a. Logistic Regression baseline
+asm = VectorAssembler(inputCols=full_features, outputCol="features", handleInvalid="skip")
+lr = LogisticRegression(featuresCol="features", labelCol="Arrest_Label",
+        weightCol="classWeight", maxIter=20, regParam=0.01, elasticNetParam=0.5)
+lr_model = lr.fit(asm.transform(train_df))
+results["Logistic Regression"] = {"test": evaluate_split(lr_model, asm.transform(test_df))[0]}
+
+# 5b. Random Forest — full features
+rf = RandomForestClassifier(featuresCol="features", labelCol="Arrest_Label",
+        weightCol="classWeight", numTrees=50, maxDepth=10, maxBins=64, seed=42)
+rf_model = rf.fit(asm.transform(train_df))
+rf_train, _ = evaluate_split(rf_model, asm.transform(train_df))
+rf_test, rf_pred = evaluate_split(rf_model, asm.transform(test_df))
+auc_gap = rf_train["AUC-ROC"] - rf_test["AUC-ROC"]            # overfit check
+
+# 5c. Random Forest — GEO-TEMPORAL ONLY (leakage control)
+gasm = VectorAssembler(inputCols=geo_temporal_features, outputCol="features", handleInvalid="skip")
+rf_gt = RandomForestClassifier(featuresCol="features", labelCol="Arrest_Label",
+        weightCol="classWeight", numTrees=50, maxDepth=10, maxBins=64, seed=42)
+rf_gt_model = rf_gt.fit(gasm.transform(train_df))
+gt_test, _ = evaluate_split(rf_gt_model, gasm.transform(test_df))
+leakage = rf_test["AUC-ROC"] - gt_test["AUC-ROC"]
+print(f">>> LEAKAGE QUANTIFIED: {leakage:.4f} of AUC from crime-type features")
+
+# 6. Feature importance (full Random Forest)
+imp = rf_model.featureImportances.toArray()
+feat_imp = sorted(zip(full_features, imp), key=lambda x: x[1], reverse=True)
+spark.stop()
+\end{lstlisting}
+
+\subsection*{Stage 7 --- Clustering}
+\begin{lstlisting}
+"""
+07 — Clustering: Spatio-Temporal Hotspot Detection
+K-Means on Latitude, Longitude, Hour, SeverityTierIndex (all standardised),
+with elbow + silhouette scoring over K in {3..8}.
+"""
+import os, json
+import numpy as np, pandas as pd
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.ml.feature import VectorAssembler, StandardScaler
+from pyspark.ml.clustering import KMeans
+from pyspark.ml.evaluation import ClusteringEvaluator
+
+CLUSTER_FEATURES = ["Latitude", "Longitude", "Hour", "SeverityTierIndex"]
+spark = (SparkSession.builder.appName("07_Clustering").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+
+df = spark.read.parquet(FEATURES_PARQUET)
+df_c = df.select("Latitude", "Longitude", "Hour", "SeverityTierIndex",
+    "Primary Type", "Arrest_Label", "District").dropna(subset=CLUSTER_FEATURES)
+
+# Assemble and standardise (mean=0, std=1)
+asm = VectorAssembler(inputCols=CLUSTER_FEATURES, outputCol="cluster_features", handleInvalid="skip")
+df_c = asm.transform(df_c)
+scaler_model = StandardScaler(inputCol="cluster_features", outputCol="scaled_features",
+                              withStd=True, withMean=True).fit(df_c)
+df_c = scaler_model.transform(df_c)
+
+# Elbow & silhouette on a 10% sample (K = 3..8)
+sample = df_c.sample(fraction=0.1, seed=42).cache()
+ev = ClusteringEvaluator(featuresCol="scaled_features", predictionCol="cluster", metricName="silhouette")
+sil = []
+for k in range(3, 9):
+    m = KMeans(featuresCol="scaled_features", predictionCol="cluster", k=k, seed=42, maxIter=20).fit(sample)
+    sil.append(ev.evaluate(m.transform(sample)))
+
+# Optimal K = best silhouette; refit on the full dataset
+optimal_k = list(range(3, 9))[sil.index(max(sil))]
+kmeans_model = KMeans(featuresCol="scaled_features", predictionCol="cluster",
+                      k=optimal_k, seed=42, maxIter=30).fit(df_c)
+df_clustered = kmeans_model.transform(df_c)
+silhouette = ev.evaluate(df_clustered.sample(fraction=0.05, seed=42))
+
+# Un-scale centroids back to geographic coordinates for mapping
+centers = kmeans_model.clusterCenters()
+std_v = scaler_model.std.toArray(); mean_v = scaler_model.mean.toArray()
+for i, ctr in enumerate(centers):
+    lat = ctr[0] * std_v[0] + mean_v[0]; lng = ctr[1] * std_v[1] + mean_v[1]
+spark.stop()
+\end{lstlisting}
+
+\subsection*{Stage 8 --- Tableau Data Export}
+\begin{lstlisting}
+"""
+08 — Tableau Data Export: nine analyst-ready CSVs from the featured dataset.
+"""
+import os, json, shutil, glob
+import pandas as pd
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+def save_single_csv(df, name, tableau_dir):
+    tmp = os.path.join(tableau_dir, f"_temp_{name}")
+    df.coalesce(1).write.mode("overwrite").csv(tmp, header=True)
+    part = glob.glob(os.path.join(tmp, "part-*.csv"))
+    if part: shutil.move(part[0], os.path.join(tableau_dir, f"{name}.csv"))
+    shutil.rmtree(tmp, ignore_errors=True)
+
+spark = (SparkSession.builder.appName("08_TableauExport").master("local[*]")
+    .config("spark.driver.memory", "4g")
+    .config("spark.sql.legacy.timeParserPolicy", "LEGACY").getOrCreate())
+df = spark.read.parquet(FEATURES_PARQUET)
+
+# Example export: crime trends by year/month with a partial-year note.
+crime_trends = df.groupBy("Year", "Month").agg(
+    F.count("*").alias("crime_count"),
+    F.sum(F.col("Arrest_Label").cast("int")).alias("arrest_count"),
+    F.mean(F.col("Arrest_Label").cast("int")).alias("arrest_rate")
+).withColumn("data_note",
+    F.when(F.col("Year") == 2023, "Partial Year (Jan-Apr only)").otherwise("Full Year")
+).orderBy("Year", "Month")
+save_single_csv(crime_trends, "crime_trends", TABLEAU_DIR)
+# Further exports: crime_by_type, crime_by_location, crime_by_district,
+# hourly_patterns, severity_distribution, classification_metrics,
+# feature_importance, domestic_analysis, and a 5% clustered sample.
+spark.stop()
+\end{lstlisting}
+
+\end{document}

@@ -10,3 +10,5 @@ __pycache__/
 *.pyc
 .venv/
 *.log
+outputs/cleaned_data.parquet/
+outputs/featured_data.parquet/
